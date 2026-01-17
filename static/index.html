@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wind Turbine Suitability Analyzer</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Wind Turbine Suitability Analyzer</h1>
+            <p>Click on the map to analyze wind conditions for small wind turbine installation (5 years of historical data)</p>
+        </header>
+
+        <div class="main-content">
+            <div class="map-container">
+                <div id="map"></div>
+                <div class="coordinates-display">
+                    <span id="coords">Click on the map to select a location</span>
+                </div>
+            </div>
+
+            <div class="results-panel">
+                <div id="loading" class="hidden">
+                    <div class="spinner"></div>
+                    <p>Analyzing 5 years of wind data...</p>
+                    <p class="loading-note">This may take a moment</p>
+                </div>
+
+                <div id="results" class="hidden">
+                    <div class="score-section">
+                        <div class="score-circle" id="score-circle">
+                            <span class="score-value" id="score-value">0</span>
+                            <span class="score-label">Score</span>
+                        </div>
+                        <div class="score-info">
+                            <h2 id="rating">-</h2>
+                            <p class="years-badge" id="years-badge">Based on 5 years of data</p>
+                        </div>
+                    </div>
+
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <span class="stat-value" id="avg-speed">-</span>
+                            <span class="stat-label">Avg Speed at 10m (m/s)</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-value" id="consistency">-</span>
+                            <span class="stat-label">Consistency %</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-value" id="gen-hours">-</span>
+                            <span class="stat-label">Avg Gen Hours/Day</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-value" id="direction">-</span>
+                            <span class="stat-label">Dominant Direction</span>
+                        </div>
+                    </div>
+
+                    <div class="recommendation" id="recommendation">
+                        <h3>Recommendation</h3>
+                        <p id="recommendation-text">-</p>
+                    </div>
+
+                    <!-- Power Calculator Section -->
+                    <div class="power-calculator">
+                        <h3>Power Output Calculator</h3>
+                        <p class="section-subtitle">Adjust turbine parameters to estimate power output (updates instantly)</p>
+
+                        <div class="formula-box">
+                            <h4>Wind Power Formula</h4>
+                            <div class="formula">P = ½ × ρ × A × v³ × Cp × η</div>
+                            <div class="formula-legend">
+                                <span><strong>P</strong> = Power (W)</span>
+                                <span><strong>ρ</strong> = Air density (kg/m³)</span>
+                                <span><strong>A</strong> = Swept area (m²)</span>
+                                <span><strong>v</strong> = Wind speed (m/s)</span>
+                                <span><strong>Cp</strong> = Power coefficient</span>
+                                <span><strong>η</strong> = Efficiency</span>
+                            </div>
+                        </div>
+
+                        <div class="params-grid">
+                            <!-- Location-based (read-only) -->
+                            <div class="param-group readonly">
+                                <label>Air Density (ρ)</label>
+                                <div class="param-value">
+                                    <span id="air-density-value">1.225</span> kg/m³
+                                </div>
+                                <small>Based on elevation & temperature</small>
+                            </div>
+                            <div class="param-group readonly">
+                                <label>Elevation</label>
+                                <div class="param-value">
+                                    <span id="elevation-value">0</span> m
+                                </div>
+                                <small>Above sea level</small>
+                            </div>
+                            <div class="param-group readonly">
+                                <label>Avg Temperature</label>
+                                <div class="param-value">
+                                    <span id="temperature-value">15</span> °C
+                                </div>
+                                <small>Annual average</small>
+                            </div>
+
+                            <!-- User adjustable -->
+                            <div class="param-group">
+                                <label for="rotor-diameter">Rotor Diameter (D)</label>
+                                <input type="range" id="rotor-diameter" min="1" max="10" step="0.1" value="3">
+                                <div class="param-display">
+                                    <span id="rotor-diameter-value">3.0</span> m
+                                    <span class="computed">(A = <span id="swept-area-value">7.07</span> m²)</span>
+                                </div>
+                            </div>
+
+                            <div class="param-group">
+                                <label for="power-coefficient">Power Coefficient (Cp)</label>
+                                <input type="range" id="power-coefficient" min="0.1" max="0.593" step="0.01" value="0.40">
+                                <div class="param-display">
+                                    <span id="power-coefficient-value">0.40</span>
+                                    <span class="computed">(Betz limit: 0.593)</span>
+                                </div>
+                            </div>
+
+                            <div class="param-group">
+                                <label for="efficiency">Generator Efficiency (η)</label>
+                                <input type="range" id="efficiency" min="0.5" max="0.95" step="0.01" value="0.80">
+                                <div class="param-display">
+                                    <span id="efficiency-value">0.80</span>
+                                    <span class="computed">(80%)</span>
+                                </div>
+                            </div>
+
+                            <div class="param-group">
+                                <label for="cut-in-speed">Cut-in Speed</label>
+                                <input type="range" id="cut-in-speed" min="1" max="5" step="0.5" value="3">
+                                <div class="param-display">
+                                    <span id="cut-in-speed-value">3.0</span> m/s
+                                </div>
+                            </div>
+
+                            <div class="param-group">
+                                <label for="rated-speed">Rated Speed</label>
+                                <input type="range" id="rated-speed" min="8" max="15" step="0.5" value="12">
+                                <div class="param-display">
+                                    <span id="rated-speed-value">12.0</span> m/s
+                                </div>
+                            </div>
+
+                            <div class="param-group">
+                                <label for="rated-power">Rated Power (max output)</label>
+                                <input type="range" id="rated-power" min="100" max="10000" step="100" value="1000">
+                                <div class="param-display">
+                                    <span id="rated-power-value">1000</span> W
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="power-summary">
+                            <div class="summary-item">
+                                <span class="summary-label">Estimated Annual Energy</span>
+                                <span class="summary-value" id="annual-energy">0 kWh</span>
+                            </div>
+                            <div class="summary-item">
+                                <span class="summary-label">Average Power Output</span>
+                                <span class="summary-value" id="avg-power">0 W</span>
+                            </div>
+                            <div class="summary-item">
+                                <span class="summary-label">Capacity Factor</span>
+                                <span class="summary-value" id="capacity-factor">0%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Monthly Power Output Chart -->
+                    <div class="chart-container">
+                        <h3>Monthly Power Output (Wh per hour of day)</h3>
+                        <p class="chart-subtitle">Shows expected power for each hour, averaged by month</p>
+                        <canvas id="power-chart"></canvas>
+                    </div>
+
+                    <!-- Power Heatmap -->
+                    <div class="chart-container">
+                        <h3>Power Generation Heatmap (W by Hour × Month)</h3>
+                        <p class="chart-subtitle">Darker green = more power output</p>
+                        <div id="power-heatmap"></div>
+                    </div>
+
+                    <!-- Monthly Chart -->
+                    <div class="chart-container">
+                        <h3>Monthly Wind Speed & Generation Hours</h3>
+                        <canvas id="monthly-chart"></canvas>
+                    </div>
+
+                    <!-- Hourly Chart -->
+                    <div class="chart-container">
+                        <h3>Average Wind Speed by Hour of Day</h3>
+                        <canvas id="hourly-chart"></canvas>
+                    </div>
+
+                    <!-- Original Heatmap -->
+                    <div class="chart-container">
+                        <h3>Wind Speed Heatmap (Hour × Month)</h3>
+                        <p class="chart-subtitle">Green = generating power (wind >= cut-in speed)</p>
+                        <div id="heatmap"></div>
+                    </div>
+
+                    <div class="details" id="details">
+                        <h3>Detailed Analysis</h3>
+                        <ul id="details-list"></ul>
+                    </div>
+                </div>
+
+                <div id="placeholder">
+                    <div class="placeholder-icon">&#127744;</div>
+                    <h3>Select a Location</h3>
+                    <p>Click anywhere on the map to analyze wind turbine suitability for that location.</p>
+                    <div class="info-box">
+                        <h4>What we analyze:</h4>
+                        <ul>
+                            <li>5 years of historical wind data</li>
+                            <li>Wind speed at 10m height</li>
+                            <li>Monthly and hourly patterns</li>
+                            <li>Power generation potential</li>
+                            <li>Location-specific air density</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div id="error" class="hidden">
+                    <div class="error-icon">&#9888;</div>
+                    <h3>Error</h3>
+                    <p id="error-message">-</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="/static/app.js"></script>
+</body>
+</html>
